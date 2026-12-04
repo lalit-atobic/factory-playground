@@ -35,3 +35,8 @@ def test_int_bytes(value, expect):
     assert enc == expect
     dec = bytes_to_int(enc)
     assert dec == value
+
+
+@pytest.mark.parametrize("value", [1, 255, 65535, 1796360961])
+def test_int_bytes_roundtrip(value):
+    assert bytes_to_int(int_to_bytes(value)) == value
