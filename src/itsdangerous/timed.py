@@ -178,6 +178,36 @@ class TimestampSigner(Signer):
         except BadSignature:
             return False
 
+    def refresh(
+        self,
+        signed_value: str | bytes,
+        max_age: int,
+        min_age: int | None = None,
+    ) -> str | bytes:
+        """Return a newly signed value with a fresh timestamp.
+
+        The signature and age are validated the same way as
+        :meth:`unsign`, which may raise :exc:`.BadTimeSignature` or
+        :exc:`.SignatureExpired`. If ``min_age`` is given and the value
+        is younger than that many seconds, the original value is
+        returned unchanged.
+
+        The new value is signed with the newest secret key.
+
+        .. versionadded:: 2.3
+        """
+        value, timestamp = self.unsign(
+            signed_value, max_age=max_age, return_timestamp=True
+        )
+
+        if min_age is not None:
+            age = self.get_timestamp() - int(timestamp.timestamp())
+
+            if age < min_age:
+                return signed_value
+
+        return self.sign(value)
+
 
 class TimedSerializer(Serializer[_TSerialized]):
     """Uses :class:`TimestampSigner` instead of the default
@@ -230,6 +260,39 @@ class TimedSerializer(Serializer[_TSerialized]):
                 last_exception = err
 
         raise t.cast(BadSignature, last_exception)
+
+    def refresh(
+        self,
+        s: str | bytes,
+        max_age: int,
+        min_age: int | None = None,
+    ) -> _TSerialized | str | bytes:
+        """Return a serialized token with a fresh timestamp.
+
+        The token is validated the same way as :meth:`loads`, which may
+        raise :exc:`.BadSignature`, :exc:`.BadPayload`, or
+        :exc:`.SignatureExpired`. If ``min_age`` is given and the token
+        is younger than that many seconds, the original token is
+        returned unchanged.
+
+        The new token is signed with the newest secret key, and uses the
+        serializer's salt and signer configuration.
+
+        .. versionadded:: 2.3
+        """
+        payload, timestamp = t.cast(
+            "tuple[t.Any, datetime]",
+            self.loads(s, max_age=max_age, return_timestamp=True),
+        )
+
+        if min_age is not None:
+            signer = t.cast("TimestampSigner", self.make_signer())
+            age = signer.get_timestamp() - int(timestamp.timestamp())
+
+            if age < min_age:
+                return s
+
+        return self.dumps(payload)
 
     def loads_unsafe(  # type: ignore[override]
         self,

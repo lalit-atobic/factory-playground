@@ -40,6 +40,35 @@ has passed. A return value of zero means the signature has reached ``max_age``.
     s.remaining(string, max_age=10)
     -1
 
+To extend a token's lifetime, use :meth:`TimestampSigner.refresh`. It
+validates the signature and age like :meth:`~TimestampSigner.unsign`, then
+returns a new value with a fresh timestamp. The new value is signed with the
+signer's newest secret key.
+
+Pass ``min_age`` to avoid re-issuing the token until it is at least that many
+seconds old. If the token is younger, the original value is returned
+unchanged.
+
+.. code-block:: python
+
+    string = s.sign("foo")
+    s.refresh(string, max_age=60)
+
+    # Refresh at most once every 10 seconds.
+    s.refresh(string, max_age=60, min_age=10)
+
+For a serialized token, use :meth:`TimedSerializer.refresh`. It validates the
+token and issues a new one using the serializer's salt and signer
+configuration, without requiring the caller to load and dump the payload.
+
+.. code-block:: python
+
+    from itsdangerous import TimedSerializer
+
+    serializer = TimedSerializer("secret-key")
+    token = serializer.dumps({"user_id": 42})
+    token = serializer.refresh(token, max_age=3600, min_age=60)
+
 .. autoclass:: TimestampSigner
     :members:
 

@@ -5,6 +5,9 @@ Unreleased
 
 -   Drop support for Python 3.8 and 3.9.
 -   Remove previously deprecated code.
+-   Add ``TimestampSigner.refresh`` and ``TimedSerializer.refresh`` for
+    sliding expiration. A token is re-issued with a fresh timestamp,
+    optionally only once it is older than ``min_age`` seconds. :issue:`13`
 
 
 Version 2.2.0
