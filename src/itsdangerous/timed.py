@@ -169,6 +169,52 @@ class TimestampSigner(Signer):
         age = self.get_timestamp() - int(timestamp.timestamp())
         return max_age - age
 
+    @t.overload
+    def refresh(
+        self,
+        signed_value: str | bytes,
+        max_age: int,
+        min_age: None = None,
+    ) -> bytes: ...
+
+    @t.overload
+    def refresh(
+        self, signed_value: bytes, max_age: int, min_age: int | None
+    ) -> bytes: ...
+
+    @t.overload
+    def refresh(
+        self,
+        signed_value: str | bytes,
+        max_age: int,
+        min_age: int | None,
+    ) -> str | bytes: ...
+
+    def refresh(
+        self,
+        signed_value: str | bytes,
+        max_age: int,
+        min_age: int | None = None,
+    ) -> str | bytes:
+        """Return a newly signed value with a fresh timestamp.
+
+        If ``min_age`` is provided and the signature is younger, return
+        ``signed_value`` unchanged.
+
+        .. versionadded:: 2.3
+        """
+        value, timestamp = self.unsign(
+            signed_value, max_age=max_age, return_timestamp=True
+        )
+
+        if min_age is not None:
+            age = self.get_timestamp() - int(timestamp.timestamp())
+
+            if age < min_age:
+                return signed_value
+
+        return self.sign(value)
+
     def validate(self, signed_value: str | bytes, max_age: int | None = None) -> bool:
         """Only validates the given signed value. Returns ``True`` if
         the signature exists and is valid."""
@@ -190,6 +236,70 @@ class TimedSerializer(Serializer[_TSerialized]):
         self, salt: str | bytes | None = None
     ) -> cabc.Iterator[TimestampSigner]:
         return t.cast("cabc.Iterator[TimestampSigner]", super().iter_unsigners(salt))
+
+    @t.overload
+    def refresh(
+        self,
+        s: str | bytes,
+        max_age: int,
+        min_age: None = None,
+    ) -> _TSerialized: ...
+
+    @t.overload
+    def refresh(
+        self, s: _TSerialized, max_age: int, min_age: int | None
+    ) -> _TSerialized: ...
+
+    @t.overload
+    def refresh(
+        self,
+        s: str | bytes,
+        max_age: int,
+        min_age: int | None,
+    ) -> str | bytes: ...
+
+    def refresh(
+        self,
+        s: str | bytes,
+        max_age: int,
+        min_age: int | None = None,
+    ) -> str | bytes:
+        """Return a serialized token signed with a fresh timestamp.
+
+        If ``min_age`` is provided and the signature is younger, return ``s``
+        unchanged. The payload is validated but is not re-serialized.
+
+        .. versionadded:: 2.3
+        """
+        original = s
+        s = want_bytes(s)
+        last_exception = None
+
+        for signer in self.iter_unsigners():
+            try:
+                base64d, timestamp = signer.unsign(
+                    s, max_age=max_age, return_timestamp=True
+                )
+                self.load_payload(base64d)
+
+                if min_age is not None:
+                    age = signer.get_timestamp() - int(timestamp.timestamp())
+
+                    if age < min_age:
+                        return original
+
+                refreshed = self.make_signer().sign(base64d)
+
+                if self.is_text_serializer:
+                    return refreshed.decode("utf-8")
+
+                return refreshed
+            except SignatureExpired:
+                raise
+            except BadSignature as err:
+                last_exception = err
+
+        raise t.cast(BadSignature, last_exception)
 
     # TODO: Signature is incompatible because parameters were added
     #  before salt.

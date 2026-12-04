@@ -5,6 +5,9 @@ Unreleased
 
 -   Drop support for Python 3.8 and 3.9.
 -   Remove previously deprecated code.
+-   Add ``TimestampSigner.refresh`` and ``TimedSerializer.refresh`` to re-sign
+    valid timestamped values with a fresh timestamp, optionally only after a
+    minimum age. :issue:`12`
 
 
 Version 2.2.0
